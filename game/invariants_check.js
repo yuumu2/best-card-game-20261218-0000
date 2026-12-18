@@ -1,30 +1,55 @@
-import {library} from './content_census.js'
-import {ops,graph} from './optical_primitives.js'
-import {roster} from './foe_roster.js'
-function check(ok,msg){if(!ok)throw Error('REFRACT '+msg)}
-import {census} from './content_census.js'
-export function verify(){
-  check(census.join()==='240,96,12,7,36,3'&&library.length===355,'census')
-  check(new Set(library.map(c=>c.id)).size===355,'IDs')
-  check(roster.filter(f=>f.boss).length===6&&roster.every(f=>f.deck.length===4),'roster')
-  for(let i=0;i<240;i+=4){
-    const cuts=library.slice(i,i+4)
-    check(cuts.every((c,t)=>c.b===i/4&&c.tier===t),'cut sequence '+i)
-    check(cuts[3].tol<cuts[1].tol&&cuts[3].power===cuts[0].power,'cracked stats '+i)
-    check((cuts[0].ports[0][0]+2)%4===cuts[3].ports[0][0],'fracture '+i)
+import { playerBlueprints } from './cards_player.js';
+import { foeBlueprints } from './cards_foe.js';
+import { lamps } from './lamp_lenses.js';
+import { seals } from './convergence_seals.js';
+import { foes } from './foe_roster.js';
+import { optics } from './optical_primitives.js';
+import { suitIds } from './suit_tokens.js';
+import { census } from './content_census.js';
+import { MAX_HOPS, solve, validPort } from './refract_solver.js';
+import { scripts } from './foe_telegraph.js';
+
+function requireInvariant(condition, message) {
+  if (!condition) throw new Error(`REFRACT invariant: ${message}`);
+}
+
+export function verifyContent() {
+  const expected = { forms: 355, player: 240, foe: 96, lamps: 12, seals: 7, foes: 36, acts: 3 };
+  for (const [key, count] of Object.entries(expected)) requireInvariant(census[key] === count, key);
+  const forms = [...playerBlueprints, ...foeBlueprints].flatMap(({ forms }) => forms);
+  const ids = [...forms, ...playerBlueprints, ...foeBlueprints, ...lamps, ...seals, ...foes].map(({ id }) => id);
+  requireInvariant(new Set(ids).size === ids.length, 'unique registry IDs');
+  for (const suit of suitIds) {
+    requireInvariant(playerBlueprints.filter((card) => card.suit === suit).length === 15, `${suit} blueprints`);
+    requireInvariant(lamps.filter((lamp) => lamp.suit === suit).length === 3, `${suit} lamps`);
   }
-  const signatures=new Map()
-  for(const c of library.slice(0,336)){
-    check(ops.includes(c.op)&&c.ports.length===4&&c.ports.every(p=>p.length&&p.every(d=>[0,1,2,3].includes(d))),c.id)
-    check(JSON.stringify(c.ports)===JSON.stringify(graph(c.op,c.tier===3)), 'routing '+c.id)
-    const scaled=['amplify','flux','drain','guard','kiln','converge','absorb'].includes(c.op)
-    const key=JSON.stringify([c.ports,c.op,scaled?c.power:0,c.suit,c.tol,c.cost,c.rank])
-    if(c.rank){
-      const base=library[240+2*c.b]
-      check(base.op!==c.op&&base.tol!==c.tol,'crowned '+c.id)
+  for (const form of forms) {
+    requireInvariant(optics[form.op] && form.ports.length >= 1 && form.ports.length <= 2 && form.ports.every(validPort), form.id);
+    requireInvariant(new Set(form.ports).size === form.ports.length, `${form.id} duplicate port`);
+    requireInvariant(form.tolerance > 0 && form.value >= 0, `${form.id} power`);
+    requireInvariant(form.ports.length === (form.op === 'split' ? 2 : 1), `${form.id} operator exits`);
+    for (const [entry, route] of Object.entries(form.entries ?? {})) {
+      requireInvariant(validPort(entry) && optics[route.op] && route.ports.every(validPort), `${form.id} supplemental entry`);
     }
-    check(!signatures.has(key),c.id+' duplicates '+signatures.get(key))
-    signatures.set(key,c.id)
   }
-  console.info('REFRACT verified',census)
+  for (const blueprint of playerBlueprints) {
+    const graphs = blueprint.forms.map(({ ports, op }) => `${ports.join('')}/${op}`);
+    requireInvariant(graphs.length === 4 && new Set(graphs).size === 4 && blueprint.forms[3].cracked, blueprint.id);
+  }
+  for (const { forms: [standard, crowned] } of foeBlueprints) {
+    requireInvariant(standard.op !== crowned.op && standard.tolerance !== crowned.tolerance, standard.id);
+  }
+  requireInvariant(scripts.length === 12 && new Set(foes.map((foe) => foe.deck.join('/'))).size === 36, 'foe scripts and decks');
+  for (let act = 1; act <= 3; act++) {
+    const roster = foes.filter((foe) => foe.act === act);
+    requireInvariant(roster.length === 12 && roster.filter((foe) => foe.rank === 'boss').length === 2, `act ${act}`);
+  }
+  const test = (from, to) => solve({ owner: 'player', sources: [{ x: -1, y: 1, dir: 'E', n: 4 }], board: [
+    null, null, null, null, { form: { ...forms[0], op: 'bend', ports: [from] } }, { form: { ...forms[0], op: 'bend', ports: [to] } },
+  ] });
+  requireInvariant(test('E', 'W').events.at(-1).effect === 'RESONANCE +4', 'resonance terminates a loop');
+  requireInvariant(MAX_HOPS === 8 && test('E', 'E').events.every((event) => event.hop < MAX_HOPS), 'eight-hop ceiling');
+  const pairs = seals.filter(({ suits }) => suits.length === 2).map(({ suits }) => [...suits].sort().join('/'));
+  requireInvariant(pairs.length === 6 && new Set(pairs).size === 6 && seals.some(({ suits }) => suits.length === 0), 'six suit pairs and Prismatic');
+  return census;
 }

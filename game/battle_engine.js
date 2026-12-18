@@ -1,77 +1,107 @@
-import {solve} from './refract_solver.js'
-import {draw,rewards} from './run_progression.js'
-import {temper,change} from './kiln_temper.js'
-import {lamps} from './lamp_lenses.js'
-const FLUX_CAP=9
-export function play(g,i){
-  const c=g.hand[g.pick],old=g.board[i]
-  if(!c||i<4)return
-  const cost=Math.max(1,c.cost-Number(!!old))
-  if(cost>g.flux)return
-  g.flux-=cost
-  if(old){
-    g.discard.push(g.deck[old.uid])
-    g.kiln=Math.min(12,g.kiln+2)
-  }
-  g.board[i]=g.hand.splice(g.pick,1)[0]
-  g.pick=-1
-  g.sel=i
+import { shuffledDraw, spentCard } from './run_progression.js';
+import { playerForms } from './cards_player.js';
+import { emitIntents, telegraph } from './foe_telegraph.js';
+import { lampSources, solve } from './refract_solver.js';
+import { anneal, chargeKiln, KILN_LIMIT, upgraded } from './kiln_temper.js';
+
+export function beginTurn(state) {
+  state.turn++;
+  Object.assign(state, telegraph(state.foe, state.turn, state.board, state.rng));
+  shuffledDraw(state, 5);
+  state.flux = state.lamp.flux + state.bonusFlux;
+  state.bonusFlux = 0;
+  state.vent = false;
+  state.kilnReady = state.kiln === KILN_LIMIT;
+  state.stage = 'build';
 }
-export function rotate(g){
-  const c=g.board[g.sel]
-  if(c&&g.flux){
-    g.board[g.sel]={...c,rot:(c.rot+1)%4}
-    g.flux--
-  }
+
+export function startBattle(state, foe) {
+  Object.assign(state, { foe, foeHP: foe.hp, hp: 30, turn: 0, board: Array(8).fill(null), intents: [],
+    hand: [], draw: [], discard: [], kiln: 0, bonusFlux: 0, last: null });
+  beginTurn(state);
 }
-export function select(g,i){
-  if(g.pick>=0&&i>=4)return play(g,i)
-  if(g.swap&&g.sel<4&&i>=4){g.sel=i;return}
-  if(g.swap&&g.sel>=4&&i>=4&&g.flux&&g.sel!==i){
-    ;[g.board[g.sel],g.board[i]]=[g.board[i],g.board[g.sel]]
-    g.flux--
-  }
-  g.swap=false
-  g.pick=-1
-  g.sel=i
+
+export function placement(state, handIndex, slot) {
+  const form = playerForms.get(state.hand[handIndex]);
+  if (!form || !Number.isInteger(slot) || slot < 4 || slot > 7) return null;
+  const old = state.board[slot];
+  const cost = Math.max(1, form.cost - Number(Boolean(old)));
+  return { form, old, cost, affordable: state.flux >= cost };
 }
-export function fireKiln(g,vent){
-  if(!g.ready)return
-  const c=g.board[g.sel]
-  if(vent)g.vent=true
-  else if(c&&g.sel>=4&&g.deck[c.uid].tier<2){
-    const base=g.deck[c.uid]
-    g.deck[c.uid]=change(base,base.tier+1)
-    g.board[g.sel]=change(c,Math.min(2,c.tier+1))
-  }else if(c&&g.sel>=4)return
-  else g.lamp=lamps[(lamps.indexOf(g.lamp)+1)%12]
-  g.ready=false
-  g.kiln=0
-}
-export function pulse(g){
-  const r=solve(g)
-  g.result=r
-  g.turns++
-  g.max=Math.max(g.max,r.max)
-  g.enemy=Math.max(0,g.enemy-r.damage)
-  g.hp=Math.max(0,g.hp-r.take)
-  g.score+=r.damage*5+20*r.a.broken.size
-  if(!g.enemy){
-    g.score+=100
-    g.mode='win'
-    rewards(g)
-  }else if(!g.hp)g.mode='loss'
-  else{
-    temper(g,r)
-    g.turn++
-    g.ready=g.kiln===12
-    g.vent=g.swap=false
-    g.flux=Math.min(FLUX_CAP,3+g.lamp.flux+r.a.flux+Number(g.turn%2===0))
-    g.pick=g.sel=-1
-    g.discard.push(...g.hand)
-    g.hand=[]
-    draw(g)
-    g.result=null
+
+export function build(state, action, slot, extra) {
+  if (state.stage !== 'build') return false;
+  if (action === 'vent' || action === 'forge' || action === 'lamp') {
+    if (!state.kilnReady || state.kiln !== KILN_LIMIT) return false;
+    if (action === 'forge' && !state.deck.includes(extra)) return false;
+    if (action === 'forge') {
+      const target = upgraded(playerForms.get(extra)).id;
+      if (target === extra) return false;
+      state.deck[state.deck.indexOf(extra)] = target;
+      const pile = [state.hand, state.draw, state.discard].find((items) => items.includes(extra));
+      if (pile) pile[pile.indexOf(extra)] = target;
+      else {
+        const card = state.board.find((tile) => tile?.original === extra);
+        if (card) { card.original = target; if (!card.form.cracked && card.form.tier < playerForms.get(target).tier) card.form = playerForms.get(target); }
+      }
+    }
+    if (action === 'lamp') {
+      if (!state.lenses.includes(extra) || state.lamp === extra) return false;
+      state.lamp = extra;
+    }
+    if (action === 'vent') state.vent = true;
+    state.kiln = 0;
+    state.kilnReady = false;
+    return true;
   }
-  return r
+  if (!Number.isInteger(slot) || slot < 4 || slot > 7) return false;
+  if (action === 'play') {
+    const card = placement(state, extra, slot);
+    if (!card?.affordable) return false;
+    if (card.old) {
+      state.kiln = chargeKiln(state.kiln, 2);
+      spentCard(state, card.old);
+    }
+    state.board[slot] = { form: card.form, original: state.hand[extra], rotation: 0 };
+    state.hand.splice(extra, 1);
+    state.flux -= card.cost;
+    return true;
+  }
+  if (!state.board[slot] || state.flux < 1) return false;
+  if (action === 'rotate') {
+    state.board[slot].rotation = (state.board[slot].rotation + 1) % 4;
+  } else if (action === 'swap' && extra >= 4 && extra <= 7 && extra !== slot) {
+    [state.board[slot], state.board[extra]] = [state.board[extra], state.board[slot]];
+  } else return false;
+  state.flux--;
+  return true;
+}
+
+export function preview(state, board = state.board) {
+  const pulse = solve({ board, owner: 'player', sources: lampSources(state.lamp, state.vent) });
+  const survivors = board.map((card, i) => pulse.shattered.has(i) ? null : card);
+  const counter = solve({ board: survivors, owner: 'foe', sources: emitIntents(survivors, state.intents) });
+  const intentSources = emitIntents(board, state.intents);
+  const intent = solve({ board, owner: 'foe', sources: intentSources });
+  const immediateWin = pulse.foeDamage >= state.foeHP;
+  return { board, pulse, counter, intent, intentSources, survivors, immediateWin,
+    foeDamage: pulse.foeDamage + (immediateWin ? 0 : counter.foeDamage),
+    playerDamage: pulse.playerDamage + (immediateWin ? 0 : counter.playerDamage) };
+}
+
+export function resolvePulse(state) {
+  if (state.stage !== 'build') return null;
+  const result = preview(state);
+  const counter = result.immediateWin ? { ...result.counter, overloaded: new Set(), maxBeam: 0 } : result.counter;
+  state.hp = Math.max(0, state.hp - result.playerDamage);
+  state.foeHP = Math.max(0, state.foeHP - result.foeDamage);
+  state.board = anneal(result.survivors, result.pulse, counter);
+  state.kiln = chargeKiln(state.kiln, result.pulse.kiln);
+  state.bonusFlux = result.pulse.flux;
+  state.maxBeam = Math.max(state.maxBeam, result.pulse.maxBeam, counter.maxBeam);
+  state.totalTurns++;
+  state.score += result.foeDamage * 10 + result.pulse.shattered.size * 25;
+  state.last = result;
+  state.stage = state.hp === 0 ? 'loss' : state.foeHP === 0 ? 'win' : 'pulse';
+  return result;
 }

@@ -1,27 +1,19 @@
-# REFRACT — bend, split & hijack light
+<!-- BADGES -->
+<!-- BADGES -->
+<!-- BADGES -->
 
-A shared glass table turns every enemy mirror into a possible weapon. Trace the cyan light to the upper edge and protect your lower edge from crimson counterfire.
+# REFRACT
 
-**Competition:** [make.fun/bounty/best-card-game-20261218-0000](https://make.fun/bounty/best-card-game-20261218-0000)
+**Bend, split & hijack light.** You and your foe build on opposite rows of a shared 2×4 glass table. Every card can refract either side's beam. Route light through an enemy mirror, split it with an Amber prism, or use a Sapphire lens to survive the counter-pulse. Gentle exposure Tempers a card through three cuts. Overloading it adds a Shatter Surge now and leaves a Cracked face behind.
 
-[![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
-[![rank](https://make.fun/badge/best-card-game-20261218-0000/yuumu2/best-card-game-20261218-0000/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
-[![reward](https://make.fun/badge/best-card-game-20261218-0000/yuumu2/best-card-game-20261218-0000/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
-Run locally: serve game/ with any static file server, then open index.html in a desktop browser.
+The Optical Codex contains **355 countable forms** across **240 player forms** (60 blueprints, three Cut Tiers each, and 60 Cracked faces), **96 foe forms** (48 blueprints with Standard and Crowned forms), **12 Source Lamp lenses**, and **7 Convergence Seals**. The campaign has **36 foes** across **3 Acts**, with 12 telegraph archetypes.
 
 ## Play
 
-Serve the repository with a static web server and open `game/index.html`. Select a lamp, then press Enter or click Start Run. The codex opens with C from the title.
+Serve the repository from a terminal with `python3 -m http.server 8000` and open `http://localhost:8000/game/` in a browser. Choose a Source Lamp, then start your run.
 
-- Click a hand card (1–5), then a lower socket (J K L ;). Crushing a card saves 1 Flux, down to a minimum cost of 1, and adds 2 Kiln.
-- Select either row (U I O P for the upper row). R rotates the selected card clockwise. S swaps a selected lower card with another lower slot. Each action costs 1 Flux. Escape clears selection.
-- The white arrows show exits for light travelling right. T marks tolerance. Preview the whole route before pressing Space to pulse. Side exits dissipate. A top exit hits the foe and a bottom exit threatens you.
-- A stronger beam shatters a foe, pays its tolerance and cancels its shot. Safe player light raises your cut. Overload adds 4 light, cracks the lens and destroys it on a second overload. Enemy light can overload your cards too.
-- At 12 Kiln at the beginning of a build, F forges a selected player card or cycles the lamp with no card selected. V spends the charge on a right-edge beam instead.
-- Pick a reward with 1–3 or skip with Enter. Each new battle restores 30 Core. On defeat, Enter retries the seed and N starts the next seed.
+Click a card and then a player slot, or drag a card onto the board. Press **1–5** to select a hand card, **R** to rotate the selected slot, and **Space** to pulse. When the Kiln starts a turn full, spend it to Forge a permanent upgrade or Vent a second beam from the right edge.
 
-## Content manifest
+Crushing an occupied slot charges the Kiln and discounts the replacement by one Flux. After a win, pick one draft reward to carry into the next fight. In-battle cuts reset between fights, while forged cuts and draft rewards carry forward.
 
-355 forms comprise 240 player forms (60 blueprints × three cuts plus 60 Cracked faces), 96 foe forms (48 Standard and 48 Crowned), 12 lamp lenses and 7 convergence seals. Three acts contain 36 foes including six bosses, with 12 intent scripts.
-
-For frozen, silent scenes append `?shot=cover&seed=7341` to the page, or substitute `title`, `win` or `loss`. Rendered screenshots belong in the root screenshots directory, cover first in filename order. Run `node main.ts` to package the game and captures.
+Use `?shot=cover&seed=REFRACT` for the deterministic cover fixture. The other fixture names are `title`, `win`, and `loss`. With rendered JPGs present in `screenshots/`, `node main.ts` stages the game and builds the submission dossier in `/output`.

@@ -1,79 +1,110 @@
-import {operate,exits} from './optical_primitives.js'
-import {seal} from './convergence_seals.js'
-const step=[-4,1,4,-1]
-function trace(board,owner,sources,broken=new Set()){
-  const foe=owner==='foe',seen=new Map(),hit=new Set(),hot=new Set()
-  const lines=[],events=[],queue=[]
-  let serial=0,guard=0,kiln=0,flux=0,up=0,down=0,max=0
-  for(const s of sources)queue.push({...s,id:serial++,path:[]})
-  while(queue.length){
-    const {from,i,d,n,id,path,suit,piercing=false}=queue.shift()
-    max=Math.max(max,n)
-    lines.push({from,i,d,n,owner,id,hop:path.length})
-    if(i<0){up+=n;continue}
-    if(i>=8){down+=n;continue}
-    if((d===1&&i%4===0&&from>=0)||(d===3&&i%4===3&&from<8))continue
-    if(path.includes(i)){
-      events.push({i,text:'BURST +4'})
-      max=Math.max(max,n+4)
-      continue
+import { directions, rotatePort } from './cards_player.js';
+import { crossingSeal } from './convergence_seals.js';
+import { optics } from './optical_primitives.js';
+import { ventPort } from './lamp_lenses.js';
+
+export const MAX_HOPS = 8;
+const vectors = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+
+export function solve({ board, sources, owner }) {
+  const events = [];
+  const hits = new Set();
+  const shattered = new Set();
+  const overloaded = new Set();
+  const arrivals = new Map();
+  const sealed = new Set();
+  const queue = sources.map((source, id) => ({ ...source, id, root: source.slot, path: [], hops: 0 }));
+  let nextId = queue.length;
+  let playerDamage = 0;
+  let foeDamage = 0;
+  let guard = 0;
+  let kiln = 0;
+  let flux = 0;
+  let maxBeam = 0;
+
+  for (const ray of queue) {
+    if (ray.n <= 0 || ray.hops >= MAX_HOPS) continue;
+    const [dx, dy] = vectors[ray.dir];
+    const x = ray.x + dx;
+    const y = ray.y + dy;
+    const event = { from: [ray.x, ray.y], to: [x, y], n: ray.n, id: ray.id, root: ray.root, hop: ray.hops, owner, blue: ray.blue };
+    events.push(event);
+    let n = ray.n;
+    maxBeam = Math.max(maxBeam, n);
+    if (y < 0) { foeDamage += n; continue; }
+    if (y > 1) { playerDamage += n; continue; }
+    if (x < 0 || x > 3) continue;
+
+    const slot = y * 4 + x;
+    event.slot = slot;
+    const card = board[slot];
+    const advance = (dir, lumens, changes = {}) => queue.push({ ...ray, x, y, dir, n: lumens, hops: ray.hops + 1, ...changes });
+    if (!card || shattered.has(slot)) { advance(ray.dir, n); continue; }
+    const { form, rotation = 0 } = card;
+    if (ray.path.includes(slot)) {
+      event.effect = 'RESONANCE +4';
+      event.out = n + 4;
+      maxBeam = Math.max(maxBeam, event.out);
+      continue;
     }
-    if(path.length>=8)continue
-    const c=broken.has(i)?null:board[i]
-    let value=n,dirs=[d]
-    const first=seen.get(i),joined=first&&first.id!==id
-    if(!first)seen.set(i,{id,suit})
-    if(joined){
-      const bonus=seal(first.suit,suit)
-      value+=bonus.bonus
-      events.push({i,text:bonus.name+' +'+bonus.bonus})
+    const path = [...ray.path, slot];
+    const entry = rotatePort(ray.dir, 2 - rotation);
+    const route = form.entries?.[entry] ?? form;
+    const ports = route.ports.map((port) => rotatePort(port, rotation));
+    const port = ports[0];
+    hits.add(slot);
+    if (owner === 'player') kiln += form.suit === 'amber' ? 2 : 1;
+    if (y === 0 && owner === 'player' && n > form.tolerance) {
+      shattered.add(slot);
+      event.effect = `SHATTER >${form.tolerance}`;
+      event.out = n - form.tolerance;
+      advance(port, event.out, { path, suit: form.suit });
+      continue;
     }
-    let carry=piercing
-    if(c){
-      if(i<4)carry=false
-      dirs=exits(c,d)
-      if(!foe){hit.add(i);kiln+=c.suit===2?2:1}
-      if(i<4&&value>c.tol){
-        broken.add(i)
-        // Pierce preserves the shattering ray, then expires even on an intact foe.
-        if(!piercing)value-=c.tol
-        events.push({i,text:'SHATTER'})
-      }else{
-        if(i>=4&&value>c.tol){
-          hot.add(i)
-          value+=4
-          events.push({i,text:'SURGE +4'})
-        }
-        if(c.op==='pierce')carry=true
-        value=operate(c,value,joined)
-        if(foe&&i>=4&&c.suit===1&&['guard','absorb'].includes(c.op)){
-          guard+=c.power
-          value=Math.max(0,value-c.power)
-          events.push({i,text:'+'+c.power+' GUARD',remaining:value})
-        }
-        if(!foe&&c.op==='kiln')kiln+=c.power
-        if(!foe&&c.op==='flux')flux+=c.power
-      }
+    if (y === 1 && n > form.tolerance) {
+      overloaded.add(slot);
+      n += 4;
+      event.effect = 'SURGE +4';
     }
-    if(value>0)for(const dir of dirs){
-      const nextId=dirs.length>1?serial++:id
-      max=Math.max(max,value)
-      const side=(dir===1&&i%4===3)||(dir===3&&i%4===0)
-      if(side)lines.push({from:i,i:null,d:dir,n:value,owner,id:nextId,hop:path.length+1})
-      else queue.push({from:i,i:i+step[dir],d:dir,n:value,id:nextId,
-        path:[...path,i],piercing:carry,suit:c?.suit??suit})
+
+    const previous = arrivals.get(slot);
+    const crossed = previous && previous.id !== ray.id && !sealed.has(slot);
+    if (!previous) arrivals.set(slot, { id: ray.id, suit: ray.suit ?? form.suit });
+    if (crossed) {
+      sealed.add(slot);
+      const seal = crossingSeal(previous.suit, ray.suit ?? form.suit);
+      n += seal.lumens;
+      guard += seal.guard ?? 0;
+      kiln += seal.kiln ?? 0;
+      flux += seal.flux ?? 0;
+      event.seal = seal.name;
+    }
+
+    const opticalOwner = y === 0 && owner === 'foe' ? 'player' : owner;
+    const result = optics[route.op].apply(n, route.value ?? form.value, opticalOwner, crossed);
+    event.operator = route.op;
+    event.guard = result.guard;
+    event.out = result.n;
+    event.split = result.split;
+    guard += result.guard ?? 0;
+    kiln += result.kiln ?? 0;
+    flux += result.flux ?? 0;
+    maxBeam = Math.max(maxBeam, result.n);
+    const routing = result.deflect ? [rotatePort(ray.dir, 2)] : result.split ? ports : [result.invert ? rotatePort(port, 2) : port];
+    for (const dir of routing) {
+      advance(dir, result.n, { id: routing.length > 1 ? nextId++ : ray.id, path, suit: form.suit, blue: ray.blue || Boolean(result.guard) });
     }
   }
-  return {hit,hot,broken,guard,kiln,flux,up,down,max,lines,events}
+
+  return { events, hits, shattered, overloaded, playerDamage: Math.max(0, playerDamage - guard), rawDamage: playerDamage, foeDamage, guard, kiln, flux, maxBeam };
 }
-export function solve(g){
-  const {board,lamp,intent}=g
-  const sources=[{from:-1,i:4,d:1,n:lamp.n,suit:lamp.suit}]
-  if(g.vent)sources.push({from:8,i:7,d:3,n:lamp.n,suit:lamp.suit})
-  const a=trace(board,'player',sources)
-  const live=intent.filter(s=>!a.broken.has(s.from)&&a.up<g.enemy)
-  const b=trace(board,'foe',live,new Set(a.broken))
-  const guard=b.guard+lamp.guard
-  return {a,b,guard,damage:a.up+b.up,take:a.down+Math.max(0,b.down-guard),
-    max:Math.max(a.max,b.max),cancel:intent.filter(s=>a.broken.has(s.from))}
+
+export function lampSources(lamp, vent) {
+  const sources = [{ x: -1, y: lamp.row, dir: 'E', n: lamp.lumens, suit: lamp.suit }];
+  if (vent) sources.push({ ...ventPort, n: lamp.lumens, suit: lamp.suit });
+  return sources;
+}
+
+export function validPort(port) {
+  return port.length === 1 && directions.includes(port);
 }

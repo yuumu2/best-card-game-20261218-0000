@@ -1,35 +1,57 @@
-import {text,box,gem} from './card_renderer.js'
-import {button} from './hud_renderer.js'
-import {red,cyan,gold,white,colors} from './suit_tokens.js'
-export function ledger(g){
-  return 'SCORE '+g.score.toLocaleString('en-US')+' - TURNS '+g.turns+' - MAX BEAM '+g.max+' - FOE '+(g.index+1)+'/36'
-}
-export function overlay(g,r){
-  if(g.mode==='loss'||g.mode==='complete'){
-    const won=g.mode==='complete'
-    if(!won){
-      box(102,6,1076,127,'#200916','#ac3151',18,2)
-      box(109,13,1062,113,'#0000','#65223b',13)
-    }
-    text(won?'REFRACT   /   36 FOES SHATTERED':'DEFEAT - CORE SHATTERED',640,38,39,won?gold:red)
-    text(won?ledger({...g,index:35}):g.autopsy?'CAUSE: F3 x2 - CRACKED P2 REVERSED - 11 DMG vs 3 GUARD - CORE 0/30':
-      'CAUSE: '+(r.b.down+r.a.down)+' DMG vs '+r.guard+' GUARD - CORE 0/30',640,83,21,white)
-    if(!won)text(g.autopsy?'FIX: ROTATE P2 OR SHATTER F3':'FIX: BEND THE RAY SIDEWAYS OR SHATTER ITS SOURCE',640,115,17,gold)
-    button(g,324,566,293,64,'RETRY SEED',cyan)
-    button(g,663,566,293,64,'NEW RUN',gold,true)
-    text('SEED '+g.seed,640,659,15,white)
-    return
+import { panel, write } from './card_renderer.js';
+import { control, drawStats } from './hud_renderer.js';
+import { draftRewards } from './run_progression.js';
+import { effectLine } from './optical_primitives.js';
+import { suits } from './suit_tokens.js';
+import { foes } from './foe_roster.js';
+import { slotName } from './plan_formatter.js';
+
+export function drawOutcome(ctx, state, fixture) {
+  const won = state.stage === 'win';
+  const color = won ? '#a5efc1' : '#ff9fb7';
+  const final = won && state.index === foes.length - 1;
+  const title = won ? final ? 'VICTORY — THE MERIDIAN IS YOURS' : `VICTORY — ACT ${state.foe.act} ${state.foe.rank.toUpperCase()} SHATTERED` : 'DEFEAT — CORE SHATTERED';
+  panel(ctx, 100, 14, 1080, won ? 82 : 139, won ? '#103126' : '#311525', color, 8);
+  write(ctx, title, 127, 46, { size: 40, face: 'Georgia', color, width: 1025 });
+  if (won) {
+    write(ctx, `SCORE ${state.score.toLocaleString('en-US')} · TURNS ${state.totalTurns} · MAX BEAM ${state.maxBeam} · FOE ${state.index + 1}/${foes.length}`,
+      129, 78, { size: 15, color: '#fff0af' });
+    drawStats(ctx, state, 1155, 79);
+    panel(ctx, 100, 516, 1080, 174, '#102620', '#488566', 8);
+    write(ctx, final ? 'RUN COMPLETE' : 'DRAFT ONE REWARD', 125, 539, { color, size: 16 });
+  } else {
+    const cracked = state.last.counter.events.find((event) => state.last.board[event.slot]?.form.cracked);
+    const last = state.last.counter;
+    const source = state.last.intentSources.find((ray) => ray.x === cracked?.to[0]);
+    const doubled = source?.fire && state.last.board[source.slot]?.form.op === 'double';
+    const cause = `${doubled ? `${slotName(source.slot)} ×2 → ` : ''}${cracked ? `CRACKED ${slotName(cracked.slot)} REVERSED → ` : ''}${last.rawDamage} DMG vs ${last.guard} GUARD → CORE 0/30`;
+    write(ctx, `CAUSE: ${cause}`, 129, 88, { size: 17, color: '#ffd5df' });
+    write(ctx, fixture === 'loss' ? 'FIX: ROTATE P2 OR SHATTER F3' : `FIX: ${cracked ? `ROTATE ${slotName(cracked.slot)} OR ` : ''}SHATTER THE SOURCE`, 129, 122, { size: 16, color });
+    drawStats(ctx, state, 1155, 122);
   }
-  box(112,10,1056,108,'#092d2e','#5dceaa',18)
-  text('VICTORY - ACT '+g.foe.act+' '+(g.foe.boss?'BOSS':g.foe.name.toUpperCase())+' SHATTERED',640,46,35,gold)
-  text(ledger(g),640,91,20,cyan)
-  text('CHOOSE ONE REWARD',640,516,16,gold)
-  g.offers.forEach((o,i)=>{
-    const x=35+i*316
-    box(x,542,300,116,'#101e34',colors[o.suit],12,2)
-    gem(x+46,600,o.suit,28)
-    text(o.name,x+181,580,22,white,203)
-    text(o.line,x+181,620,16,colors[o.suit],212)
-  })
-  button(g,996,565,250,68,g.index===35?'FINISH':'SKIP - ACT '+(1+Math.floor((g.index+1)/12)),gold)
+}
+
+export function outcomeControls(parent, state, actions) {
+  if (state.stage === 'loss') {
+    control(parent, 'RETRY SEED', 453, 635, 179, 48, actions.retry, { primary: true });
+    control(parent, 'NEW RUN', 648, 635, 179, 48, actions.newRun);
+    return;
+  }
+  if (state.index === foes.length - 1) {
+    control(parent, 'NEW RUN', 524, 572, 232, 66, actions.newRun, { primary: true });
+    return;
+  }
+  draftRewards(state).forEach((reward, i) => {
+    const suit = suits[reward.value?.suit];
+    const button = control(parent, '', 124 + i * 255, 556, 240, 105, () => actions.reward(reward));
+    button.className = 'dock-card';
+    button.style.setProperty('--accent', suit?.color ?? '#91e4ae');
+    const title = document.createElement('strong');
+    title.textContent = `${suit?.glyph ?? '✧'} ${reward.name}`;
+    const line = document.createElement('small');
+    line.textContent = reward.line ?? effectLine(reward.value);
+    button.append(title, line);
+  });
+  const next = foes[state.index + 1];
+  control(parent, next.act !== state.foe.act ? `SKIP → ACT ${next.act}` : 'SKIP → NEXT FOE', 897, 578, 249, 61, () => actions.reward(null));
 }

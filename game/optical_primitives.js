@@ -1,27 +1,31 @@
-// Directions are travel headings, clockwise from north.
-export const ops='split bend90 bend-90 amplify pierce drain guard kiln flux invert mirror converge straight absorb'.split(' ')
-export function graph(op,cracked=false){
-  const turn={straight:0,amplify:0,pierce:0,bend90:1,'bend-90':-1,invert:2}
-  return [0,1,2,3].map(d=>{
-    const out=op==='mirror'?[1-d]:op==='split'?[d,d-1]:[d+(turn[op]??0)]
-    return out.map(x=>(x+4+(cracked?2:0))%4)
-  })
-}
-export function exits(card,d){
-  const r=card.rot||0
-  const local=card.ports[(d+4-r)%4]
-  // Quarter-turns flip the secondary prism facet. The through port stays open.
-  return local.map((x,j)=>(x+r+(j===1&&r%2?2:0))%4)
-}
-export function operate(c,n,joined){
-  switch(c.op){
-    case 'amplify':return n+c.power
-    case 'converge':return n+(joined?c.power:0)
-    case 'drain':return Math.max(0,n-c.power)
-    default:return n
-  }
-}
-export function label(c){
-  const sign={amplify:'+',absorb:'+',guard:'+',kiln:'+',flux:'+',drain:'−',converge:'+'}[c.op]
-  return c.op.toUpperCase()+(sign?' '+sign+c.power:'')
+export const optics = {
+  bend:    { label: 'BEND', apply: (n) => ({ n }) },
+  amplify: { label: 'AMPLIFY', apply: (n, a) => ({ n: n + a }) },
+  double:  { label: 'DOUBLE', apply: (n) => ({ n: n * 2 }) },
+  pierce:  { label: 'PIERCE', apply: (n, a) => ({ n: n + a }) },
+  split:   { label: 'SPLIT', apply: (n) => ({ n, split: true }) },
+  drain:   { label: 'DRAIN', apply: (n, a) => ({ n: Math.max(0, n - a) }) },
+  guard:   { label: 'GUARD', apply: (n, a, owner) => {
+    const guard = owner === 'foe' ? Math.min(n, a) : 0;
+    return { n: n - guard, guard };
+  } },
+  kiln:    { label: 'KILN', apply: (n, a) => ({ n, kiln: a }) },
+  flux:    { label: 'FLUX', apply: (n, a) => ({ n, flux: a }) },
+  invert:  { label: 'INVERT', apply: (n) => ({ n, invert: true }) },
+  mirror:  { label: 'MIRROR', apply: (n, a) => ({ n: n + a }) },
+  converge:{ label: 'CONVERGE', apply: (n, a, owner, crossed) => ({ n: n + (crossed ? a : 0) }) },
+  temper:  { label: 'TEMPER', apply: (n, a) => ({ n: n + Math.min(a, n) }) },
+  deflect: { label: 'DEFLECT', apply: (n, a, owner) => owner === 'foe' ? { n, guard: a, deflect: true } : { n } },
+};
+
+export function effectLine(form) {
+  const { op, value, ports } = form;
+  const descriptions = {
+    amplify: `+${value} lumens`, double: '×2 lumens', pierce: `+${value} lumens before the next tile`,
+    split: 'Copy the beam into two exits', drain: `−${value} lumens`, guard: `Convert up to ${value} incoming lumens to Guard`,
+    kiln: `+${value} Kiln on your pulse`, flux: `+${value} Flux next turn`, mirror: `Reflect · +${value} lumens`,
+    converge: `+${value} lumens on a crossing`, temper: `Gain up to ${value} lumens`,
+    deflect: `Return enemy light · +${value} Guard`, invert: `Reverse the exit`, bend: `Route light ${ports[0]}`,
+  };
+  return descriptions[op];
 }
