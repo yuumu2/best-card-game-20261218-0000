@@ -11,7 +11,7 @@ import { panel, write } from './card_renderer.js';
 import { battleControls, control, drawBattleHud } from './hud_renderer.js';
 import { drawTitle, openCodex, titleControls } from './title_codex_ui.js';
 import { drawOutcome, outcomeControls } from './run_overlays.js';
-import { animatePulse, drawShards } from './pulse_animator.js';
+import { animatePulse } from './pulse_animator.js';
 import { chime } from './sound_synth.js';
 
 verifyContent();
@@ -63,7 +63,6 @@ function draw(progress = 0) {
   const { layout } = view();
   const display = animating ? { ...state, stage: 'pulse' } : state;
   drawTable(ctx, display, result, layout, ui, progress);
-  if (progress || state.stage === 'win' || state.stage === 'loss') drawShards(ctx, result.pulse.shattered, layout, progress || 1, state.seed);
   if (screen === 'title') drawTitle(ctx, state);
   else if (!animating && ['win','loss'].includes(state.stage)) drawOutcome(ctx, state, fixtureName);
   else drawBattleHud(ctx, state, result, ui);

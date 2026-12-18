@@ -16,7 +16,7 @@ export function drawOutcome(ctx, state, fixture) {
   if (won) {
     write(ctx, `SCORE ${state.score.toLocaleString('en-US')} · TURNS ${state.totalTurns} · MAX BEAM ${state.maxBeam} · FOE ${state.index + 1}/${foes.length}`,
       129, 78, { size: 15, color: '#fff0af' });
-    drawStats(ctx, state, 1155, 79);
+    drawStats(ctx, state, 1155, 79, false);
     panel(ctx, 100, 516, 1080, 174, '#102620', '#488566', 8);
     write(ctx, final ? 'RUN COMPLETE' : 'DRAFT ONE REWARD', 125, 539, { color, size: 16 });
   } else {

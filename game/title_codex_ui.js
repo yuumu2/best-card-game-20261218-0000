@@ -27,7 +27,8 @@ export function titleControls(parent, state, actions) {
   control(parent, `CODEX: ${census.forms} FORMS`, 635, 123, 188, 36, actions.codex);
   starterLamps.forEach((lamp, i) => {
     const suit = suits[lamp.suit];
-    const button = control(parent, `${suit.glyph} ${lamp.name.toUpperCase()}  /  ${lamp.lumens} LM`, 118 + i * 176, 605, 165, 45, () => actions.lamp(lamp));
+    const button = control(parent, `${suit.glyph} ${lamp.name.toUpperCase()} / ${lamp.lumens} LM`, 118 + i * 187, 605, 178, 45, () => actions.lamp(lamp));
+    button.classList.add('lamp-chip');
     button.style.borderColor = state.lamp === lamp ? suit.color : '#42556a';
     button.style.color = suit.color;
     button.setAttribute('aria-pressed', String(state.lamp === lamp));

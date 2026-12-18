@@ -31,7 +31,7 @@ function title(seed) {
   const state = makeRun(seed, lamps[0]);
   state.board = [null, tile('f-moonpool-s'), null, null,
     tile('p-briar-1'), tile('p-prism-1'), tile('p-cutter-1', 1), tile('p-lens-1', 2)];
-  state.intents = [{ slot: 1, x: 3, y: 0, origin: 1, dir: 'S', n: 8 }];
+  state.intents = [];
   return { state, screen: 'title' };
 }
 

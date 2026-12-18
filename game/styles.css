@@ -29,6 +29,9 @@ button {
 }
 button:hover, button:focus-visible { border-color: #e5f8ff; background: #284157; }
 button:disabled { cursor: default; opacity: .38; }
+button.compact { padding: 2px 4px; font-size: 13px; letter-spacing: .025em; white-space: nowrap; }
+button.compact:disabled { opacity: .68; }
+button.lamp-chip { padding: 4px 6px; font-size: 14px; letter-spacing: .02em; white-space: nowrap; }
 button.primary { background: linear-gradient(155deg, #fff0ac, #ebb55c); color: #24170c; border-color: #ffe9a0; }
 button.primary:hover { background: #fff1b4; }
 button.clear { border-color: transparent; background: transparent; }

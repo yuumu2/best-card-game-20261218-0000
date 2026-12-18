@@ -58,9 +58,6 @@ export function drawCard(ctx, card, x, y, w, h, options = {}) {
   ctx.shadowBlur = 16;
   write(ctx, suit.glyph, cx, cy, { color: suit.color, size: h * .47, align: 'center' });
   ctx.shadowBlur = 0;
-  write(ctx, form.name.toUpperCase(), cx, y + 17, { size: 13, align: 'center', width: w - 18 });
-  write(ctx, form.cracked ? 'CRACKED' : optics[form.op].label, cx, y + h - 16,
-    { size: 10, color: form.cracked ? '#ffc0d4' : suit.color, align: 'center' });
   if (options.hand) {
     write(ctx, String(form.cost), x + 15, cy + 14, { color: '#ffe1a6', size: 16 });
     write(ctx, `TOL ${form.tolerance}`, x + w - 10, cy + 14, { size: 9, align: 'right', color: '#b2c5dc' });
@@ -70,9 +67,7 @@ export function drawCard(ctx, card, x, y, w, h, options = {}) {
       const [px, py] = markers[rotatePort(port, rotation)];
       panel(ctx, px - 4, py - 4, 8, 8, suit.color, '#f1f8ff', 2);
     }
-    write(ctx, String(form.tolerance), x + w - 10, y + h - 12, { size: 10, align: 'right', color: '#b2c5dc' });
   }
-  if (form.tier > 1) write(ctx, '•'.repeat(form.tier), x + 10, y + h - 12, { size: 11, color: '#ffe194' });
   if (form.cracked) {
     ctx.beginPath();
     ctx.moveTo(x + w * .76, y);
@@ -86,4 +81,21 @@ export function drawCard(ctx, card, x, y, w, h, options = {}) {
     ctx.stroke();
   }
   ctx.restore();
+  if (options.hand) drawCardLabels(ctx, form, x, y, w, h, true);
+}
+
+export function drawCardLabels(ctx, form, x, y, w, h, hand = false) {
+  const cx = x + w / 2;
+  const baseline = y + h - 16;
+  panel(ctx, x + 6, y + 6, w - 12, 22, '#0c1524', null, 4);
+  panel(ctx, x + 6, baseline - 10, w - 12, 20, '#0a1220', null, 4);
+  write(ctx, form.name.toUpperCase(), cx, y + 17, { size: 13, align: 'center', width: w - 22 });
+  write(ctx, form.cracked ? 'CRACKED' : optics[form.op].label, cx, baseline,
+    { size: 10, color: form.cracked ? '#ffc0d4' : suits[form.suit].color, align: 'center', width: w - 76 });
+  if (!hand) write(ctx, String(form.tolerance), x + w - 11, baseline, { size: 10, align: 'right', color: '#b2c5dc' });
+  if (form.tier > 1) {
+    for (let i = 0; i < form.tier; i++) {
+      panel(ctx, x + 10 + i * 9, baseline - 3.5, 7, 7, '#ffda72', '#fff2b6', 3);
+    }
+  }
 }

@@ -9,6 +9,7 @@ export function control(parent, label, x, y, w, h, action, options = {}) {
   button.textContent = label;
   Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   if (options.primary) button.className = 'primary';
+  if (options.compact) button.classList.add('compact');
   button.disabled = Boolean(options.disabled);
   button.addEventListener('click', action);
   parent.append(button);
@@ -21,8 +22,9 @@ export function handIndex(x, y) {
   return handBoxes.findIndex((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h);
 }
 
-export function drawStats(ctx, state, x, y) {
-  write(ctx, `HP ${state.hp}/30    FLUX ${state.flux}    KILN ${state.kiln}/12    SCORE ${state.score.toLocaleString('en-US')}`,
+export function drawStats(ctx, state, x, y, showScore = true) {
+  const score = showScore ? `    SCORE ${state.score.toLocaleString('en-US')}` : '';
+  write(ctx, `HP ${state.hp}/30    FLUX ${state.flux}    KILN ${state.kiln}/12${score}`,
     x, y, { color: '#bed5ec', size: 14, align: 'right' });
 }
 
@@ -33,8 +35,7 @@ export function drawBattleHud(ctx, state, result, ui) {
   panel(ctx, 100, 41, 1080, 42, '#111e31', '#4d7c97', 5);
   write(ctx, formatPlan(state, result), 640, 62, { size: 26, color: '#effaff', align: 'center' });
   panel(ctx, 100, 522, 1080, 170, '#0e1728', '#394e69', 10);
-  write(ctx, `DECK ${state.draw.length}  /  DISCARD ${state.discard.length}`, 118, 540, { size: 13, color: '#d5e5f4' });
-  write(ctx, 'HAND', 266, 540, { size: 12, color: '#9dbad1' });
+  write(ctx, `DECK ${state.draw.length} / DISCARD ${state.discard.length} · HAND`, 118, 540, { size: 13, color: '#d5e5f4', width: 200 });
   const hovered = state.hand[ui.hand] ? playerForms.get(state.hand[ui.hand]) : state.board[ui.hover]?.form;
   if (hovered) write(ctx, `${hovered.name.toUpperCase()} · ${effectLine(hovered)}`, 331, 540, { size: 13, color: '#a7cbe0', width: 690 });
   for (const [i, box] of handBoxes.entries()) {
@@ -54,8 +55,9 @@ export function battleControls(parent, state, ui, actions) {
   const swap = control(parent, 'SWAP 1', 117, 592, 127, 32, actions.swap, { disabled: busy || ui.selected < 4 || !state.board[ui.selected] || state.flux < 1 });
   swap.dataset.active = String(ui.swapping);
   swap.setAttribute('aria-pressed', String(ui.swapping));
-  control(parent, 'PULSE', 1029, 558, 133, 59, actions.pulse, { primary: true, disabled: busy });
-  control(parent, 'VENT', 1029, 623, 63, 33, actions.vent, { disabled: busy || !state.kilnReady });
-  control(parent, 'FORGE', 1098, 623, 64, 33, actions.forge, { disabled: busy || !state.kilnReady });
-  control(parent, 'CODEX', 1029, 661, 133, 25, actions.codex);
+  control(parent, 'PULSE', 1021, 558, 145, 51, actions.pulse, { primary: true, disabled: busy });
+  const kilnButton = { compact: true, disabled: busy || !state.kilnReady };
+  control(parent, 'VENT', 1021, 615, 65, 30, actions.vent, kilnButton);
+  control(parent, 'FORGE', 1092, 615, 74, 30, actions.forge, kilnButton);
+  control(parent, 'CODEX', 1021, 651, 145, 29, actions.codex, { compact: true });
 }
