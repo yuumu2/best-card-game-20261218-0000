@@ -1,7 +1,6 @@
-<!-- BADGES -->
-<!-- BADGES -->
-<!-- BADGES -->
-
+[![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/yuumu2/best-card-game-20261218-0000/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/yuumu2/best-card-game-20261218-0000/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 # REFRACT
 
 **Bend, split & hijack light.** You and your foe build on opposite rows of a shared 2×4 glass table. Every card can refract either side's beam. Route light through an enemy mirror, split it with an Amber prism, or use a Sapphire lens to survive the counter-pulse. Gentle exposure Tempers a card through three cuts. Overloading it adds a Shatter Surge now and leaves a Cracked face behind.
